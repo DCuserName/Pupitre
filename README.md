@@ -1,10 +1,12 @@
-# app-cours
+# Pupitre
 
 Appli web pour étudiants : ouvrir le cours du moment et prendre ses notes au stylet, sur le PDF du cours. Cible principale : Safari sur iPad.
 
 **État : prototype d'écriture.** Une page affiche un PDF et permet d'écrire dessus. Les traits ne sont pas encore enregistrés.
 
 ## Essayer
+
+Le prototype est en ligne : <https://dcusername.github.io/Pupitre/>
 
 - Le stylet écrit, un doigt fait défiler, deux doigts zooment, la paume est ignorée.
 - Sur ordinateur : la souris écrit, la molette fait défiler, Ctrl + molette zoome.

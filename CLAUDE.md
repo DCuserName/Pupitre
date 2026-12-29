@@ -1,4 +1,4 @@
-# Appli de cours (nom à trouver)
+# Pupitre
 
 Appli web pour étudiants. Quand on l'ouvre, elle affiche le cours du moment et ramène au dernier fichier de cette matière, à la bonne page. On y prend ses notes au stylet, sur le PDF du cours ou une page blanche. L'écriture doit être aussi agréable que dans GoodNotes : sans ça, personne n'utilisera l'appli.
 
