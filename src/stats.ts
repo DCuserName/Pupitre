@@ -5,6 +5,10 @@ export interface StrokeReport {
   framesPerSecond: number;
   /** Plus grand nombre de points reçus dans un seul événement. */
   maxGrouped: number;
+  /** Points non gardés, car collés au précédent. */
+  tooClose: number;
+  /** Points reçus dans le mauvais ordre. */
+  disordered: number;
   minPressure: number;
   maxPressure: number;
   /** Temps moyen de calcul et de dessin du trait, en ms. */
@@ -17,6 +21,8 @@ export interface StrokeReport {
 
 export class StrokeMeter {
   private points = 0;
+  private tooClose = 0;
+  private disordered = 0;
   private frames = 0;
   private draws = 0;
   private totalDraw = 0;
@@ -30,14 +36,19 @@ export class StrokeMeter {
     private readonly startedAt: number,
   ) {}
 
-  addPoint(pressure: number): void {
+  addPoint(pressure: number, kept: boolean): void {
     this.points += 1;
+    if (!kept) this.tooClose += 1;
     this.minPressure = Math.min(this.minPressure, pressure);
     this.maxPressure = Math.max(this.maxPressure, pressure);
   }
 
   addEvent(grouped: number): void {
     this.maxGrouped = Math.max(this.maxGrouped, grouped);
+  }
+
+  addDisordered(count: number): void {
+    this.disordered += count;
   }
 
   addFrame(): void {
@@ -58,6 +69,8 @@ export class StrokeMeter {
       pointsPerSecond: this.points / seconds,
       framesPerSecond: this.frames / seconds,
       maxGrouped: this.maxGrouped,
+      tooClose: this.tooClose,
+      disordered: this.disordered,
       minPressure: this.points > 0 ? this.minPressure : 0,
       maxPressure: this.maxPressure,
       drawTime: this.totalDraw / draws,

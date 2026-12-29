@@ -41,10 +41,56 @@ export function canvasSize(
 ): { width: number; height: number } {
   const wanted = cssWidth * cssHeight * pixelRatio * pixelRatio;
   const ratio = wanted > maxPixels ? pixelRatio * Math.sqrt(maxPixels / wanted) : pixelRatio;
+  // 0,001 : sans cela, 799,9999 (erreur d'arrondi) donnerait 799 au lieu de 800.
   return {
-    width: Math.max(1, Math.floor(cssWidth * ratio)),
-    height: Math.max(1, Math.floor(cssHeight * ratio)),
+    width: Math.max(1, Math.floor(cssWidth * ratio + 0.001)),
+    height: Math.max(1, Math.floor(cssHeight * ratio + 0.001)),
   };
+}
+
+/**
+ * Partie de la page visible à l'écran, en points PDF, ou null si la page est
+ * hors de l'écran. La marge, en pixels CSS, permet de défiler un peu sans
+ * devoir tout redessiner.
+ */
+export function visibleArea(
+  pageRect: Rect,
+  viewer: Rect,
+  margin: number,
+  size: PageSize,
+): Rect | null {
+  // Bords en pixels entiers : un calque posé entre deux pixels serait flou.
+  const left = Math.max(0, Math.floor(viewer.left - margin - pageRect.left));
+  const top = Math.max(0, Math.floor(viewer.top - margin - pageRect.top));
+  const right = Math.min(
+    pageRect.width,
+    Math.ceil(viewer.left + viewer.width + margin - pageRect.left),
+  );
+  const bottom = Math.min(
+    pageRect.height,
+    Math.ceil(viewer.top + viewer.height + margin - pageRect.top),
+  );
+  if (right <= left || bottom <= top) return null;
+
+  const pointsX = size.width / pageRect.width;
+  const pointsY = size.height / pageRect.height;
+  return {
+    left: left * pointsX,
+    top: top * pointsY,
+    width: (right - left) * pointsX,
+    height: (bottom - top) * pointsY,
+  };
+}
+
+/** Vrai si `inner` tient dans `outer`, aux erreurs d'arrondi près. */
+export function contains(outer: Rect, inner: Rect): boolean {
+  const tolerance = 0.01;
+  return (
+    inner.left >= outer.left - tolerance &&
+    inner.top >= outer.top - tolerance &&
+    inner.left + inner.width <= outer.left + outer.width + tolerance &&
+    inner.top + inner.height <= outer.top + outer.height + tolerance
+  );
 }
 
 export const MIN_SCALE = 0.4;

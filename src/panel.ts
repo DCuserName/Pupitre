@@ -41,6 +41,8 @@ export class Panel {
     this.setRow('Outil', pointerNames[report.pointerType] ?? report.pointerType);
     this.setRow('Points par seconde', number(report.pointsPerSecond));
     this.setRow('Points groupés (max)', number(report.maxGrouped));
+    this.setRow('Points trop proches', number(report.tooClose));
+    this.setRow('Points en désordre', number(report.disordered));
     this.setRow('Images par seconde', number(report.framesPerSecond));
     this.setRow('Pression', `${number(minPressure, 2)} à ${number(maxPressure, 2)}`);
     this.setRow('Calcul du trait', `${number(report.drawTime, 1)} ms`);

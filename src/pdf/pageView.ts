@@ -1,27 +1,33 @@
-import type { PDFPageProxy, RenderTask } from 'pdfjs-dist';
-import { canvasSize, type PageSize } from '../geometry';
-import { strokePath } from '../ink/shape';
+import type { PDFPageProxy } from 'pdfjs-dist';
+import { contains, type PageSize, type Rect, visibleArea } from '../geometry';
+import { prepareStroke, type StrokeDrawing } from '../ink/shape';
 import type { Stroke } from '../ink/stroke';
+import { Layers } from './layers';
 
-/** Plafond par canvas : environ 32 Mo de mémoire. */
-const MAX_PIXELS = 8_000_000;
+/** Marge dessinée autour de la partie visible, en pixels CSS. */
+const DETAIL_MARGIN = 100;
 
 /**
- * Une page affichée. Deux calques superposés : le PDF en dessous, les traits
- * terminés au-dessus. Le trait en cours est dessiné ailleurs (voir pen.ts).
+ * Une page affichée, avec un ou deux jeux de calques :
+ * - `base` couvre toute la page, avec une finesse limitée par la mémoire ;
+ * - `detail` couvre la partie visible en pleine finesse, seulement quand on zoome.
+ * Le trait en cours est dessiné ailleurs (voir pen.ts).
  */
 export class PageView {
   readonly element = document.createElement('div');
   readonly size: PageSize;
   readonly strokes: Stroke[] = [];
 
-  private pdfCanvas: HTMLCanvasElement | null = null;
-  private inkCanvas: HTMLCanvasElement | null = null;
-  private renderTask: RenderTask | null = null;
+  private base: Layers | null = null;
+  /** Ancien `base`, gardé dessous pendant que le nouveau se dessine. */
+  private background: Layers | null = null;
+  private detail: Layers | null = null;
+  /** Prochain `detail`, en cours de dessin. */
+  private nextDetail: Layers | null = null;
   private visible = false;
   private scale = 1;
   /** Un tracé ne change plus une fois le trait fini : on le calcule une seule fois. */
-  private readonly paths = new WeakMap<Stroke, Path2D>();
+  private readonly drawings = new WeakMap<Stroke, StrokeDrawing>();
 
   constructor(
     readonly number: number,
@@ -38,26 +44,62 @@ export class PageView {
     this.scale = scale;
     this.element.style.width = `${this.size.width * scale}px`;
     this.element.style.height = `${this.size.height * scale}px`;
-    if (this.visible) this.draw();
+    if (this.visible) void this.drawBase();
   }
 
   /** Seules les pages proches de l'écran gardent leurs canvas en mémoire. */
   setVisible(visible: boolean): void {
     if (visible === this.visible) return;
     this.visible = visible;
-    if (visible) this.draw();
+    if (visible) void this.drawBase();
     else this.release();
   }
 
   addStroke(stroke: Stroke): void {
     this.strokes.push(stroke);
-    const context = this.inkCanvas?.getContext('2d');
-    if (context) this.fillStroke(context, stroke);
+    const drawing = this.drawingOf(stroke);
+    this.base?.addStroke(drawing);
+    this.detail?.addStroke(drawing);
   }
 
   clearStrokes(): void {
     this.strokes.length = 0;
-    this.drawInk();
+    this.base?.drawInk([]);
+    this.detail?.drawInk([]);
+  }
+
+  /**
+   * Redessine la partie visible en pleine finesse, si `base` ne suffit pas.
+   * @param viewer position de la zone de lecture à l'écran
+   */
+  async sharpen(viewer: Rect): Promise<void> {
+    const pageRect = this.element.getBoundingClientRect();
+    const onScreen = visibleArea(pageRect, viewer, 0, this.size);
+    if (!this.base || this.base.isSharp || !onScreen) {
+      this.dropDetail();
+      return;
+    }
+
+    const current = this.nextDetail ?? this.detail;
+    if (current?.scale === this.scale && contains(current.area, onScreen)) return;
+
+    const area = visibleArea(pageRect, viewer, DETAIL_MARGIN, this.size) ?? onScreen;
+    const next = new Layers(area, this.scale, this.size);
+    this.nextDetail?.destroy();
+    this.nextDetail = next;
+
+    const drawn = await next.drawPdf(this.pdfPage);
+    if (this.nextDetail !== next) return;
+    this.nextDetail = null;
+    if (!drawn) {
+      next.destroy();
+      return;
+    }
+    // Les traits sont dessinés en dernier, pour inclure ceux écrits entre-temps.
+    next.drawInk(this.strokes.map((stroke) => this.drawingOf(stroke)));
+    this.element.append(next.element);
+    this.detail?.destroy();
+    this.detail = next;
   }
 
   destroy(): void {
@@ -66,89 +108,49 @@ export class PageView {
     this.element.remove();
   }
 
-  private draw(): void {
-    this.drawInk();
-    void this.drawPdf();
-  }
-
-  private async drawPdf(): Promise<void> {
-    this.renderTask?.cancel();
-
-    // On dessine dans un nouveau canvas et on remplace l'ancien à la fin :
-    // pendant un zoom, la page reste visible (un peu floue) au lieu de clignoter.
-    const canvas = this.createCanvas('pdf-layer');
-    const viewport = this.pdfPage.getViewport({ scale: canvas.width / this.size.width });
-    const task = this.pdfPage.render({ canvas, viewport });
-    this.renderTask = task;
-
-    try {
-      await task.promise;
-    } catch (error) {
-      if (error instanceof Error && error.name === 'RenderingCancelledException') return;
-      console.error(`Page ${this.number} : affichage impossible`, error);
-      return;
+  private async drawBase(): Promise<void> {
+    // L'ancien PDF reste dessous, un peu flou, jusqu'à ce que le nouveau soit prêt.
+    if (this.base?.hasPdf) {
+      this.background?.destroy();
+      this.background = this.base;
+      this.background.hideInk();
+    } else {
+      this.base?.destroy();
     }
-    if (this.renderTask !== task) return;
 
-    this.renderTask = null;
-    freeCanvas(this.pdfCanvas);
-    this.pdfCanvas = canvas;
-    this.element.prepend(canvas);
+    const base = new Layers({ left: 0, top: 0, ...this.size }, this.scale, this.size);
+    this.base = base;
+    base.drawInk(this.strokes.map((stroke) => this.drawingOf(stroke)));
+    if (this.background) this.background.element.after(base.element);
+    else this.element.prepend(base.element);
+
+    const drawn = await base.drawPdf(this.pdfPage);
+    if (!drawn || this.base !== base) return;
+    this.background?.destroy();
+    this.background = null;
   }
 
-  private drawInk(): void {
-    if (!this.visible) return;
-    const canvas = this.createCanvas('ink-layer');
-    const context = canvas.getContext('2d');
-    if (!context) return;
-
-    const ratio = canvas.width / this.size.width;
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    for (const stroke of this.strokes) this.fillStroke(context, stroke);
-
-    freeCanvas(this.inkCanvas);
-    this.inkCanvas = canvas;
-    this.element.append(canvas);
-  }
-
-  private fillStroke(context: CanvasRenderingContext2D, stroke: Stroke): void {
-    let path = this.paths.get(stroke);
-    if (!path) {
-      path = strokePath(stroke.points, stroke.style);
-      this.paths.set(stroke, path);
+  private drawingOf(stroke: Stroke): StrokeDrawing {
+    let drawing = this.drawings.get(stroke);
+    if (!drawing) {
+      drawing = prepareStroke(stroke.points, stroke.style);
+      this.drawings.set(stroke, drawing);
     }
-    context.fillStyle = stroke.style.color;
-    context.fill(path);
+    return drawing;
   }
 
-  private createCanvas(className: string): HTMLCanvasElement {
-    const canvas = document.createElement('canvas');
-    canvas.className = className;
-    const { width, height } = canvasSize(
-      this.size.width * this.scale,
-      this.size.height * this.scale,
-      window.devicePixelRatio,
-      MAX_PIXELS,
-    );
-    canvas.width = width;
-    canvas.height = height;
-    return canvas;
+  private dropDetail(): void {
+    this.nextDetail?.destroy();
+    this.detail?.destroy();
+    this.nextDetail = null;
+    this.detail = null;
   }
 
   private release(): void {
-    this.renderTask?.cancel();
-    this.renderTask = null;
-    freeCanvas(this.pdfCanvas);
-    freeCanvas(this.inkCanvas);
-    this.pdfCanvas = null;
-    this.inkCanvas = null;
+    this.dropDetail();
+    this.background?.destroy();
+    this.base?.destroy();
+    this.background = null;
+    this.base = null;
   }
-}
-
-/** Safari tarde à libérer un canvas retiré : le réduire à zéro l'y oblige. */
-function freeCanvas(canvas: HTMLCanvasElement | null): void {
-  if (!canvas) return;
-  canvas.width = 0;
-  canvas.height = 0;
-  canvas.remove();
 }

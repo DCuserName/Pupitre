@@ -13,6 +13,8 @@ const MAX_FIT_WIDTH = 1000;
 const SIDE_MARGIN = 8;
 /** Espace entre deux pages, en points PDF pour qu'il suive le zoom. */
 const PAGE_GAP = 12;
+/** Pause après un défilement ou un zoom, avant d'affiner l'image, en ms. */
+const SHARPEN_DELAY = 120;
 
 const assetUrl = (folder: string) => new URL(`pdfjs/${folder}/`, document.baseURI).href;
 
@@ -25,6 +27,7 @@ export class PdfView {
   private fitted = true;
   private loadingTask: pdfjs.PDFDocumentLoadingTask | null = null;
   private observer: IntersectionObserver | null = null;
+  private sharpenTimer = 0;
 
   /**
    * @param viewer zone qui défile
@@ -33,7 +36,9 @@ export class PdfView {
   constructor(
     readonly viewer: HTMLElement,
     readonly content: HTMLElement,
-  ) {}
+  ) {
+    viewer.addEventListener('scroll', () => this.sharpenSoon(), { passive: true });
+  }
 
   /** Ouvre un PDF. L'ancien reste affiché si le nouveau est illisible. */
   async open(data: Uint8Array): Promise<void> {
@@ -74,6 +79,19 @@ export class PdfView {
   /** Rotation de l'iPad ou fenêtre redimensionnée. */
   viewerResized(): void {
     if (this.fitted && this.pages.length > 0) this.fitToWidth();
+    this.sharpenSoon();
+  }
+
+  /**
+   * Affine la partie visible une fois le mouvement fini : le faire pendant
+   * qu'on défile ralentirait le défilement.
+   */
+  private sharpenSoon(): void {
+    window.clearTimeout(this.sharpenTimer);
+    this.sharpenTimer = window.setTimeout(() => {
+      const viewer = this.viewer.getBoundingClientRect();
+      for (const page of this.pages) void page.sharpen(viewer);
+    }, SHARPEN_DELAY);
   }
 
   /** Fait tenir la page la plus large dans l'écran. */
@@ -91,6 +109,7 @@ export class PdfView {
     this.content.style.gap = `${PAGE_GAP * scale}px`;
     this.content.style.paddingBlock = `${PAGE_GAP * scale}px`;
     for (const page of this.pages) page.setScale(scale);
+    this.sharpenSoon();
   }
 
   pageFromTarget(target: EventTarget | null): PageView | undefined {
@@ -117,6 +136,7 @@ export class PdfView {
         for (const entry of entries) {
           this.pageFromTarget(entry.target)?.setVisible(entry.isIntersecting);
         }
+        this.sharpenSoon();
       },
       // Une demi-hauteur d'écran d'avance, pour que la page suivante soit prête.
       { root: this.viewer, rootMargin: '50% 0px' },

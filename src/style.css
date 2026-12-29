@@ -131,16 +131,17 @@ main {
   cursor: crosshair;
 }
 
-.page canvas {
+/* Les calques s'empilent dans l'ordre où ils sont ajoutés à la page. */
+.layers {
+  position: absolute;
+  pointer-events: none;
+}
+
+.layers canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  pointer-events: none;
-}
-
-.ink-layer {
-  z-index: 1;
 }
 
 #live {

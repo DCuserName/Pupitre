@@ -5,9 +5,12 @@ import type { PdfView } from '../pdf/pdfView';
 import { INK_COLOR, type Settings } from '../settings';
 import { StrokeMeter, type StrokeReport } from '../stats';
 import { readPredicted, readSamples, type PointerSample } from './samples';
-import { strokePath } from './shape';
+import { drawStroke, prepareStroke } from './shape';
 import type { StrokeStyle } from './stroke';
 import { StrokeBuilder } from './strokeBuilder';
+
+/** Écart minimal entre deux points gardés, en pixels CSS. */
+const MIN_DISTANCE = 0.5;
 
 interface ActiveStroke {
   pointerId: number;
@@ -16,6 +19,8 @@ interface ActiveStroke {
   builder: StrokeBuilder;
   predicted: [number, number][];
   meter: StrokeMeter;
+  /** Heure du dernier point pris en compte. */
+  lastSampleTime: number;
   /** Heure du dernier événement pas encore dessiné, ou null si tout est à jour. */
   pendingSince: number | null;
 }
@@ -78,6 +83,7 @@ export class Pen {
     this.onStart();
     // Le trait continue même si la pointe sort de la page.
     page.element.setPointerCapture(event.pointerId);
+    const pointsPerPixel = page.size.width / page.element.getBoundingClientRect().width;
     this.active = {
       pointerId: event.pointerId,
       page,
@@ -87,9 +93,10 @@ export class Pen {
         streamline: this.settings.streamline,
         simulatePressure: event.pointerType === 'mouse',
       },
-      builder: new StrokeBuilder(),
+      builder: new StrokeBuilder(MIN_DISTANCE * pointsPerPixel),
       predicted: [],
       meter: new StrokeMeter(event.pointerType, event.timeStamp),
+      lastSampleTime: -Infinity,
       pendingSince: null,
     };
     this.addSamples(this.active, event, [event]);
@@ -99,7 +106,10 @@ export class Pen {
   private move(event: PointerEvent): void {
     const active = this.active;
     if (!active || event.pointerId !== active.pointerId) return;
-    this.addSamples(active, event, readSamples(event));
+    const { samples, disordered } = readSamples(event, active.lastSampleTime);
+    active.lastSampleTime = samples[samples.length - 1]!.timeStamp;
+    active.meter.addDisordered(disordered);
+    this.addSamples(active, event, samples);
     active.predicted = this.settings.prediction
       ? this.toPage(active.page, readPredicted(event))
       : [];
@@ -135,8 +145,8 @@ export class Pen {
     const positions = this.toPage(active.page, samples);
     samples.forEach((sample, index) => {
       const [x, y] = positions[index]!;
-      active.builder.add(x, y, sample.pressure);
-      active.meter.addPoint(sample.pressure);
+      const kept = active.builder.add(x, y, sample.pressure);
+      active.meter.addPoint(sample.pressure, kept);
     });
     active.meter.addEvent(samples.length);
     active.pendingSince ??= event.timeStamp;
@@ -183,8 +193,7 @@ export class Pen {
     context.beginPath();
     context.rect(0, 0, page.size.width, page.size.height);
     context.clip();
-    context.fillStyle = style.color;
-    context.fill(strokePath(builder.withPredicted(predicted), style));
+    drawStroke(context, prepareStroke(builder.withPredicted(predicted), style));
     context.restore();
   }
 
