@@ -1,0 +1,68 @@
+/** Mesures d'un trait. Elles servent à régler le prototype, pas à l'utilisateur. */
+export interface StrokeReport {
+  pointerType: string;
+  pointsPerSecond: number;
+  framesPerSecond: number;
+  /** Plus grand nombre de points reçus dans un seul événement. */
+  maxGrouped: number;
+  minPressure: number;
+  maxPressure: number;
+  /** Temps moyen de calcul et de dessin du trait, en ms. */
+  drawTime: number;
+  /** Temps moyen entre la réception d'un point et son dessin, en ms. */
+  waitTime: number;
+  /** Le navigateur a coupé le trait avant que le stylet se lève. */
+  interrupted: boolean;
+}
+
+export class StrokeMeter {
+  private points = 0;
+  private frames = 0;
+  private draws = 0;
+  private totalDraw = 0;
+  private totalWait = 0;
+  private maxGrouped = 0;
+  private minPressure = Infinity;
+  private maxPressure = 0;
+
+  constructor(
+    private readonly pointerType: string,
+    private readonly startedAt: number,
+  ) {}
+
+  addPoint(pressure: number): void {
+    this.points += 1;
+    this.minPressure = Math.min(this.minPressure, pressure);
+    this.maxPressure = Math.max(this.maxPressure, pressure);
+  }
+
+  addEvent(grouped: number): void {
+    this.maxGrouped = Math.max(this.maxGrouped, grouped);
+  }
+
+  addFrame(): void {
+    this.frames += 1;
+  }
+
+  addDraw(drawTime: number, waitTime: number): void {
+    this.draws += 1;
+    this.totalDraw += drawTime;
+    this.totalWait += waitTime;
+  }
+
+  report(endedAt: number, interrupted: boolean): StrokeReport {
+    const seconds = Math.max(0.001, (endedAt - this.startedAt) / 1000);
+    const draws = Math.max(1, this.draws);
+    return {
+      pointerType: this.pointerType,
+      pointsPerSecond: this.points / seconds,
+      framesPerSecond: this.frames / seconds,
+      maxGrouped: this.maxGrouped,
+      minPressure: this.points > 0 ? this.minPressure : 0,
+      maxPressure: this.maxPressure,
+      drawTime: this.totalDraw / draws,
+      waitTime: this.totalWait / draws,
+      interrupted,
+    };
+  }
+}

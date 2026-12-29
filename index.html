@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <title>Prototype d'écriture</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <header class="toolbar">
+      <label class="button">
+        Ouvrir un PDF
+        <input id="file" type="file" accept="application/pdf,.pdf" />
+      </label>
+      <button id="clear" type="button">Effacer tout</button>
+      <p id="message" role="status">Prototype : les traits ne sont pas enregistrés.</p>
+      <button id="toggle-panel" type="button" aria-expanded="false" aria-controls="panel">
+        Réglages
+      </button>
+    </header>
+
+    <main>
+      <div id="viewer">
+        <div id="sizer"><div id="content"></div></div>
+      </div>
+      <canvas id="live" aria-hidden="true"></canvas>
+
+      <aside id="panel" aria-label="Réglages et mesures" hidden>
+        <h2>Réglages</h2>
+        <label>
+          <span>Épaisseur <output data-for="size"></output></span>
+          <input data-setting="size" type="range" min="0.6" max="5" step="0.1" />
+        </label>
+        <label>
+          <span>Lissage <output data-for="streamline"></output></span>
+          <input data-setting="streamline" type="range" min="0" max="0.9" step="0.05" />
+        </label>
+        <label>
+          <span>Main ignorée après un trait <output data-for="palmDelay"></output></span>
+          <input data-setting="palmDelay" type="range" min="0" max="1500" step="50" />
+        </label>
+        <label class="inline">
+          <input data-setting="prediction" type="checkbox" />
+          <span>Anticiper le geste</span>
+        </label>
+
+        <h2>Dernier trait</h2>
+        <dl id="report"></dl>
+      </aside>
+    </main>
+  </body>
+</html>

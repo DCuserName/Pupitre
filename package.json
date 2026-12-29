@@ -1,0 +1,25 @@
+{
+  "name": "app-cours",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "prepare-pdfjs": "node scripts/copier-pdfjs.mjs",
+    "demo": "node scripts/creer-demo.mjs",
+    "dev": "npm run prepare-pdfjs && vite",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "npm run prepare-pdfjs && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.5.438",
+    "perfect-freehand": "1.2.3"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}
