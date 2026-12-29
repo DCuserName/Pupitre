@@ -1,0 +1,5 @@
+# Mêmes fins de ligne sur Windows, Mac et Linux
+* text=auto eol=lf
+
+# Git ne doit jamais modifier ces fichiers
+*.pdf binary

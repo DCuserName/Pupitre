@@ -1,3 +1,11 @@
+# Fichiers privés : vrais cours, vrai calendrier, consignes personnelles
+prive/
+CLAUDE.local.md
+.claude/
+
+# Fichiers copiés depuis pdfjs-dist par scripts/copier-pdfjs.mjs
+public/pdfjs/
+
 # Logs
 logs
 *.log
