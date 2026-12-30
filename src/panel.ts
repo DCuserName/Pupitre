@@ -8,6 +8,7 @@ const settingLabels: Record<Exclude<keyof Settings, 'prediction'>, (value: numbe
   size: (value) => `${number(value, 1)} pt`,
   streamline: (value) => `${number(value * 100)} %`,
   palmDelay: (value) => `${number(value)} ms`,
+  lead: (value) => `${number(value)} ms`,
 };
 
 const pointerNames: Record<string, string> = { pen: 'stylet', mouse: 'souris' };
@@ -47,6 +48,7 @@ export class Panel {
     this.setRow('Pression', `${number(minPressure, 2)} à ${number(maxPressure, 2)}`);
     this.setRow('Calcul du trait', `${number(report.drawTime, 1)} ms`);
     this.setRow('Attente avant dessin', `${number(report.waitTime, 1)} ms`);
+    this.setRow('Avance du navigateur', `${number(report.browserLead, 1)} ms`);
     this.setRow('Traits coupés', number(this.interruptedCount));
   }
 

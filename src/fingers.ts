@@ -1,4 +1,5 @@
 import { touchRole, type ContactRole } from './contacts';
+import { isPinch } from './geometry';
 import type { Pen } from './ink/pen';
 import type { Settings } from './settings';
 import type { Zoom } from './zoom';
@@ -9,15 +10,25 @@ type SafariTouch = Touch & { touchType?: string };
 /** Temps sans molette après lequel le zoom à la souris est terminé, en ms. */
 const WHEEL_IDLE = 150;
 
+/** Point situé entre deux doigts, et écart entre eux. */
+interface FingerPair {
+  x: number;
+  y: number;
+  distance: number;
+}
+
 /**
  * Gestes de navigation. Un doigt : on laisse le navigateur faire défiler, avec
- * son inertie habituelle. Deux doigts : zoom. Stylet et paume : on interdit au
- * navigateur de réagir, sinon la page bougerait pendant l'écriture.
+ * son inertie habituelle. Deux doigts : déplacement, et zoom s'ils s'écartent
+ * nettement. Stylet et paume : on interdit au navigateur de réagir, sinon la
+ * page bougerait pendant l'écriture.
  */
 export class Fingers {
   private readonly roles = new Map<number, ContactRole>();
-  private startDistance = 0;
-  private wheelRatio = 1;
+  private pairStart: FingerPair = { x: 0, y: 0, distance: 1 };
+  /** Vrai dès que le geste à deux doigts est reconnu comme un zoom. */
+  private pinching = false;
+  private lastDistance = 1;
   private wheelTimer = 0;
 
   onContactSize: (radius: number) => void = () => {};
@@ -55,9 +66,9 @@ export class Fingers {
     const fingers = this.fingers(event);
     if (fingers.length === 2) {
       block(event);
-      const { x, y, distance } = measure(fingers);
-      this.startDistance = distance;
-      this.zoom.begin(x, y);
+      this.pairStart = measure(fingers);
+      this.pinching = false;
+      this.zoom.begin(this.pairStart.x, this.pairStart.y);
     }
   }
 
@@ -72,9 +83,24 @@ export class Fingers {
     const fingers = this.fingers(event);
     if (this.zoom.isActive && fingers.length >= 2) {
       block(event);
-      const { x, y, distance } = measure(fingers);
-      this.zoom.move(x, y, distance / this.startDistance);
+      const pair = measure(fingers);
+      this.zoom.move(pair.x, pair.y, this.growth(pair));
     }
+  }
+
+  /** Agrandissement demandé depuis le dernier mouvement. */
+  private growth(pair: FingerPair): number {
+    const { pairStart } = this;
+    if (!this.pinching) {
+      const travel = Math.hypot(pair.x - pairStart.x, pair.y - pairStart.y);
+      if (!isPinch(pair.distance - pairStart.distance, travel)) return 1;
+      // Le zoom part de l'écart actuel : la page ne saute pas au déclenchement.
+      this.pinching = true;
+      this.lastDistance = pair.distance;
+    }
+    const growth = pair.distance / this.lastDistance;
+    this.lastDistance = pair.distance;
+    return growth;
   }
 
   private end(event: TouchEvent): void {
@@ -86,12 +112,8 @@ export class Fingers {
   private wheel(event: WheelEvent): void {
     if (!event.ctrlKey) return;
     event.preventDefault();
-    if (!this.zoom.isActive) {
-      this.wheelRatio = 1;
-      this.zoom.begin(event.clientX, event.clientY);
-    }
-    this.wheelRatio *= Math.exp(-event.deltaY / 300);
-    this.zoom.move(event.clientX, event.clientY, this.wheelRatio);
+    if (!this.zoom.isActive) this.zoom.begin(event.clientX, event.clientY);
+    this.zoom.move(event.clientX, event.clientY, Math.exp(-event.deltaY / 300));
     window.clearTimeout(this.wheelTimer);
     this.wheelTimer = window.setTimeout(() => this.zoom.end(), WHEEL_IDLE);
   }
@@ -108,7 +130,7 @@ function block(event: TouchEvent): void {
   if (event.cancelable) event.preventDefault();
 }
 
-function measure(touches: Touch[]): { x: number; y: number; distance: number } {
+function measure(touches: Touch[]): FingerPair {
   const [first, second] = touches as [Touch, Touch];
   return {
     x: (first.clientX + second.clientX) / 2,

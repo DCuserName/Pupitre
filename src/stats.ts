@@ -15,6 +15,8 @@ export interface StrokeReport {
   drawTime: number;
   /** Temps moyen entre la réception d'un point et son dessin, en ms. */
   waitTime: number;
+  /** Plus grande avance donnée par les points que le navigateur devine, en ms. */
+  browserLead: number;
   /** Le navigateur a coupé le trait avant que le stylet se lève. */
   interrupted: boolean;
 }
@@ -28,6 +30,7 @@ export class StrokeMeter {
   private totalDraw = 0;
   private totalWait = 0;
   private maxGrouped = 0;
+  private browserLead = 0;
   private minPressure = Infinity;
   private maxPressure = 0;
 
@@ -49,6 +52,10 @@ export class StrokeMeter {
 
   addDisordered(count: number): void {
     this.disordered += count;
+  }
+
+  addBrowserLead(duration: number): void {
+    this.browserLead = Math.max(this.browserLead, duration);
   }
 
   addFrame(): void {
@@ -75,6 +82,7 @@ export class StrokeMeter {
       maxPressure: this.maxPressure,
       drawTime: this.totalDraw / draws,
       waitTime: this.totalWait / draws,
+      browserLead: this.browserLead,
       interrupted,
     };
   }

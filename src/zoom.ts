@@ -1,17 +1,24 @@
-import { clampScale, scrollAfterZoom, zoomAnchor, zoomTranslation } from './geometry';
+import { clampScale, followFingers, keepInView } from './geometry';
 import type { PdfView } from './pdf/pdfView';
 
+/** Positions en pixels CSS, comptées depuis le coin de la zone de lecture. */
 interface ZoomGesture {
-  anchorX: number;
-  anchorY: number;
+  /** Point situé entre les doigts. */
   x: number;
   y: number;
+  /** Coin du document, et sa taille au début du geste. */
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  /** Agrandissement depuis le début du geste. */
   ratio: number;
 }
 
 /**
- * Zoom fluide : pendant le geste, on étire simplement l'image déjà affichée.
- * À la fin, les pages sont redessinées à la bonne finesse.
+ * Déplacement et zoom à deux doigts. Pendant le geste, on déplace et on étire
+ * simplement l'image déjà affichée. À la fin, les pages sont redessinées à la
+ * bonne finesse, seulement si le zoom a changé.
  */
 export class Zoom {
   private gesture: ZoomGesture | null = null;
@@ -24,28 +31,45 @@ export class Zoom {
 
   begin(clientX: number, clientY: number): void {
     this.end();
-    const { x, y } = this.toViewer(clientX, clientY);
-    const { viewer } = this.view;
+    const viewer = this.view.viewer.getBoundingClientRect();
+    const content = this.view.content.getBoundingClientRect();
     this.gesture = {
-      anchorX: zoomAnchor(x, viewer.scrollLeft, this.offsetX()),
-      anchorY: zoomAnchor(y, viewer.scrollTop, 0),
-      x,
-      y,
+      x: clientX - viewer.left,
+      y: clientY - viewer.top,
+      left: content.left - viewer.left,
+      top: content.top - viewer.top,
+      width: content.width,
+      height: content.height,
       ratio: 1,
     };
   }
 
-  /** @param ratio agrandissement depuis le début du geste */
-  move(clientX: number, clientY: number, ratio: number): void {
+  /** @param growth agrandissement depuis l'appel précédent, 1 pour un simple déplacement */
+  move(clientX: number, clientY: number, growth: number): void {
     const { gesture, view } = this;
     if (!gesture) return;
-    Object.assign(gesture, this.toViewer(clientX, clientY));
-    gesture.ratio = clampScale(view.scale * ratio) / view.scale;
+    const { viewer, content } = view;
+    const rect = viewer.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
 
-    const { anchorX, anchorY, x, y } = gesture;
-    const left = zoomTranslation(anchorX, gesture.ratio, x, view.viewer.scrollLeft, this.offsetX());
-    const top = zoomTranslation(anchorY, gesture.ratio, y, view.viewer.scrollTop, 0);
-    view.content.style.transform = `translate(${left}px, ${top}px) scale(${gesture.ratio})`;
+    // On repart toujours de la dernière position permise. Sinon, après avoir
+    // buté sur un bord, il faudrait refaire tout ce chemin pour en repartir.
+    const ratio = clampScale(view.scale * gesture.ratio * growth) / view.scale;
+    const change = ratio / gesture.ratio;
+    const left = followFingers(gesture.left, gesture.x, x, change);
+    const top = followFingers(gesture.top, gesture.y, y, change);
+    Object.assign(gesture, {
+      x,
+      y,
+      ratio,
+      left: keepInView(left, gesture.width * ratio, viewer.clientWidth, true),
+      top: keepInView(top, gesture.height * ratio, viewer.clientHeight, false),
+    });
+
+    const shiftX = gesture.left - (content.offsetLeft - viewer.scrollLeft);
+    const shiftY = gesture.top + viewer.scrollTop;
+    content.style.transform = `translate(${shiftX}px, ${shiftY}px) scale(${ratio})`;
   }
 
   end(): void {
@@ -54,19 +78,6 @@ export class Zoom {
     this.gesture = null;
     view.content.style.transform = '';
     if (gesture.ratio !== 1) view.zoomTo(view.scale * gesture.ratio);
-    view.viewer.scrollTo(
-      scrollAfterZoom(gesture.anchorX, gesture.ratio, gesture.x, this.offsetX()),
-      scrollAfterZoom(gesture.anchorY, gesture.ratio, gesture.y, 0),
-    );
-  }
-
-  /** Marge à gauche quand le document est plus étroit que l'écran. */
-  private offsetX(): number {
-    return this.view.content.offsetLeft;
-  }
-
-  private toViewer(clientX: number, clientY: number): { x: number; y: number } {
-    const rect = this.view.viewer.getBoundingClientRect();
-    return { x: clientX - rect.left, y: clientY - rect.top };
+    view.viewer.scrollTo(-gesture.left, -gesture.top);
   }
 }

@@ -4,6 +4,7 @@ import type { PageView } from '../pdf/pageView';
 import type { PdfView } from '../pdf/pdfView';
 import { INK_COLOR, type Settings } from '../settings';
 import { StrokeMeter, type StrokeReport } from '../stats';
+import { pointAhead, recentSamples } from './lead';
 import { readPredicted, readSamples, type PointerSample } from './samples';
 import { drawStroke, prepareStroke } from './shape';
 import type { StrokeStyle } from './stroke';
@@ -17,6 +18,9 @@ interface ActiveStroke {
   page: PageView;
   style: StrokeStyle;
   builder: StrokeBuilder;
+  /** Derniers points reçus, pour deviner la suite. */
+  recent: PointerSample[];
+  /** Points devinés devant la pointe, jamais enregistrés. */
   predicted: [number, number][];
   meter: StrokeMeter;
   /** Heure du dernier point pris en compte. */
@@ -94,6 +98,7 @@ export class Pen {
         simulatePressure: event.pointerType === 'mouse',
       },
       builder: new StrokeBuilder(MIN_DISTANCE * pointsPerPixel),
+      recent: [event],
       predicted: [],
       meter: new StrokeMeter(event.pointerType, event.timeStamp),
       lastSampleTime: -Infinity,
@@ -110,9 +115,18 @@ export class Pen {
     active.lastSampleTime = samples[samples.length - 1]!.timeStamp;
     active.meter.addDisordered(disordered);
     this.addSamples(active, event, samples);
-    active.predicted = this.settings.prediction
-      ? this.toPage(active.page, readPredicted(event))
-      : [];
+    active.recent = recentSamples([...active.recent, ...samples]);
+    active.predicted = this.toPage(active.page, this.predict(active, event));
+  }
+
+  /** Points devinés par le navigateur, puis avance ajoutée par l'appli. */
+  private predict(active: ActiveStroke, event: PointerEvent): PointerSample[] {
+    const guessed = this.settings.prediction ? readPredicted(event) : [];
+    const furthest = guessed[guessed.length - 1];
+    if (furthest) active.meter.addBrowserLead(furthest.timeStamp - event.timeStamp);
+
+    const ahead = pointAhead([...active.recent, ...guessed], this.settings.lead);
+    return ahead ? [...guessed, ahead] : guessed;
   }
 
   private end(event: PointerEvent, interrupted: boolean): void {

@@ -94,40 +94,47 @@ export function contains(outer: Rect, inner: Rect): boolean {
 }
 
 export const MIN_SCALE = 0.4;
-export const MAX_SCALE = 5;
+export const MAX_SCALE = 12;
 
 export function clampScale(scale: number): number {
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 }
 
-// Zoom à deux doigts : le point du document situé entre les doigts doit rester
-// entre les doigts. Les trois fonctions traitent un seul axe (x ou y).
-//   point  : position des doigts, depuis le bord de la zone de lecture
-//   scroll : défilement actuel
-//   offset : marge entre le bord de la zone et le document (centrage)
+/** Écart entre deux doigts à partir duquel on croit à un zoom, en pixels CSS. */
+const PINCH_THRESHOLD = 24;
+/** Plus les doigts voyagent, plus leur écart varie tout seul : le seuil suit. */
+const PINCH_SHARE = 0.3;
 
-/** Point du document situé sous les doigts au début du geste. */
-export function zoomAnchor(point: number, scroll: number, offset: number): number {
-  return scroll + point - offset;
+/**
+ * Deux doigts qui glissent ne gardent jamais exactement le même écart. On ne
+ * zoome donc que si cet écart change nettement.
+ * @param spread changement de l'écart entre les doigts
+ * @param travel déplacement du point situé entre les doigts
+ */
+export function isPinch(spread: number, travel: number): boolean {
+  return Math.abs(spread) > Math.max(PINCH_THRESHOLD, travel * PINCH_SHARE);
 }
 
-/** Décalage visuel à appliquer pendant le geste. */
-export function zoomTranslation(
-  anchor: number,
-  ratio: number,
-  point: number,
-  scroll: number,
-  offset: number,
-): number {
-  return point + scroll - offset - ratio * anchor;
+// Déplacement et zoom à deux doigts. Les deux fonctions traitent un seul axe
+// (x ou y) et calculent la position du bord du document, comptée depuis le bord
+// de la zone de lecture : elle est négative quand on a défilé.
+
+/** Le point du document situé entre les doigts reste entre les doigts. */
+export function followFingers(edge: number, from: number, to: number, growth: number): number {
+  return to - growth * (from - edge);
 }
 
-/** Défilement à régler à la fin du geste, une fois le document agrandi. */
-export function scrollAfterZoom(
-  anchor: number,
-  ratio: number,
-  point: number,
-  newOffset: number,
+/**
+ * Empêche d'aller au-delà des bords du document. S'il est plus petit que la zone
+ * de lecture, il reste au centre ou collé au bord.
+ */
+export function keepInView(
+  edge: number,
+  length: number,
+  viewerLength: number,
+  centered: boolean,
 ): number {
-  return ratio * anchor + newOffset - point;
+  const room = viewerLength - length;
+  if (room >= 0) return centered ? room / 2 : 0;
+  return Math.min(0, Math.max(room, edge));
 }

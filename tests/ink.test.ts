@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { pointAhead, recentSamples } from '../src/ink/lead';
 import { readPredicted, readSamples } from '../src/ink/samples';
 import { strokeShape } from '../src/ink/shape';
 import type { StrokePoint, StrokeStyle } from '../src/ink/stroke';
@@ -53,6 +54,48 @@ describe('readSamples', () => {
     expect(read([])).toEqual({ x: [4], disordered: 0 });
     expect(read([sample(1, 0)], 30).x).toEqual([4]);
     expect(readPredicted(event)).toEqual([]);
+  });
+});
+
+describe('avance devant la pointe', () => {
+  /** Un point toutes les 4 ms, comme un stylet à 250 points par seconde. */
+  const path = (...positions: [number, number][]) =>
+    positions.map(([clientX, clientY], index) => ({
+      clientX,
+      clientY,
+      pressure: 0.24,
+      timeStamp: 1000 + index * 4,
+    }));
+  const straight = path([0, 0], [2, 0], [4, 0], [6, 0], [8, 0]);
+
+  it('prolonge un geste régulier de la durée demandée', () => {
+    // 2 px toutes les 4 ms, soit 5 px de plus en 10 ms.
+    const ahead = pointAhead(straight, 10)!;
+    expect(ahead.clientX).toBeCloseTo(13);
+    expect(ahead.clientY).toBeCloseTo(0);
+  });
+
+  it('ne prolonge pas un angle droit', () => {
+    const corner = path([0, 0], [2, 0], [4, 0], [4, 2], [4, 4]);
+    const ahead = pointAhead(corner, 20)!;
+    expect([ahead.clientX, ahead.clientY]).toEqual([4, 4]);
+  });
+
+  it('prolonge moins un geste qui ralentit', () => {
+    const slowing = path([0, 0], [3, 0], [6, 0], [7, 0], [8, 0]);
+    const steady = path([4, 0], [5, 0], [6, 0], [7, 0], [8, 0]);
+    expect(pointAhead(slowing, 20)!.clientX).toBeLessThan(pointAhead(steady, 20)!.clientX);
+  });
+
+  it("n'ajoute rien sans avance demandée, ni au tout début du trait", () => {
+    expect(pointAhead(straight, 0)).toBeNull();
+    expect(pointAhead(straight.slice(0, 2), 20)).toBeNull();
+    expect(pointAhead(path([5, 5], [5, 5], [5, 5]), 20)).toBeNull();
+  });
+
+  it('ne garde que les derniers instants du geste', () => {
+    const long = path(...Array.from({ length: 50 }, (_, i): [number, number] => [i, 0]));
+    expect(recentSamples(long).map(({ clientX }) => clientX)).toEqual([43, 44, 45, 46, 47, 48, 49]);
   });
 });
 
@@ -151,8 +194,11 @@ describe('StrokeMeter', () => {
     meter.addDisordered(3);
     meter.addDraw(1, 4);
     meter.addDraw(3, 6);
+    meter.addBrowserLead(16);
+    meter.addBrowserLead(8);
 
     const report = meter.report(1500, false);
+    expect(report.browserLead).toBe(16);
     expect(report.pointsPerSecond).toBe(240);
     expect(report.maxGrouped).toBe(4);
     expect([report.tooClose, report.disordered]).toEqual([12, 3]);

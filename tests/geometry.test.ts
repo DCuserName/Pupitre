@@ -4,12 +4,12 @@ import {
   clampScale,
   clientToPage,
   contains,
+  followFingers,
+  isPinch,
+  keepInView,
   MAX_SCALE,
   MIN_SCALE,
-  scrollAfterZoom,
   visibleArea,
-  zoomAnchor,
-  zoomTranslation,
 } from '../src/geometry';
 
 const a4 = { width: 595, height: 842 };
@@ -84,25 +84,43 @@ describe('partie visible de la page', () => {
   });
 });
 
-describe('zoom à deux doigts', () => {
+describe('gestes à deux doigts', () => {
   it("borne l'agrandissement", () => {
     expect(clampScale(100)).toBe(MAX_SCALE);
     expect(clampScale(0.01)).toBe(MIN_SCALE);
   });
 
+  it('ne confond pas un déplacement avec un zoom', () => {
+    expect(isPinch(4, 80)).toBe(false);
+    expect(isPinch(-20, 0)).toBe(false);
+    expect(isPinch(60, 400)).toBe(false);
+  });
+
+  it("reconnaît un zoom, dans les deux sens et même si la main bouge", () => {
+    expect(isPinch(30, 0)).toBe(true);
+    expect(isPinch(-30, 0)).toBe(true);
+    expect(isPinch(80, 100)).toBe(true);
+  });
+
   it('garde le point du document entre les doigts', () => {
-    const point = 300;
-    const scroll = 1200;
-    const offset = 40;
-    const anchor = zoomAnchor(point, scroll, offset);
+    // Le point du document situé à 1 500 px de son bord est sous les doigts.
+    const edge = -1200;
+    const zoomed = followFingers(edge, 300, 340, 1.5);
+    expect(zoomed + 1.5 * 1500).toBeCloseTo(340);
+  });
 
-    // Pendant le geste : position à l'écran du point visé.
-    const moved = 340;
-    const translation = zoomTranslation(anchor, 1.5, moved, scroll, offset);
-    expect(offset + translation + 1.5 * anchor - scroll).toBeCloseTo(moved);
+  it("s'arrête au bord de la page, puis repart aussitôt dans l'autre sens", () => {
+    // Page de 3 000 px dans une zone de 1 000 px : le bord va de 0 à -2 000.
+    const drag = (edge: number, distance: number) =>
+      keepInView(followFingers(edge, 0, distance, 1), 3000, 1000, true);
+    const atLimit = drag(-1900, -300);
+    expect(atLimit).toBe(-2000);
+    expect(drag(atLimit, 50)).toBe(-1950);
+    expect(drag(-100, 300)).toBe(0);
+  });
 
-    // Après le geste : le document est agrandi et la marge a disparu.
-    const newScroll = scrollAfterZoom(anchor, 1.5, moved, 0);
-    expect(1.5 * anchor - newScroll).toBeCloseTo(moved);
+  it("place une page plus petite que l'écran", () => {
+    expect(keepInView(-50, 600, 1000, true)).toBe(200);
+    expect(keepInView(-50, 600, 1000, false)).toBe(0);
   });
 });

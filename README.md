@@ -8,7 +8,7 @@ Appli web pour étudiants : ouvrir le cours du moment et prendre ses notes au st
 
 Le prototype est en ligne : <https://dcusername.github.io/Pupitre/>
 
-- Le stylet écrit, un doigt fait défiler, deux doigts zooment, la paume est ignorée.
+- Le stylet écrit, un doigt fait défiler, deux doigts déplacent la page ou zooment, la paume est ignorée.
 - Sur ordinateur : la souris écrit, la molette fait défiler, Ctrl + molette zoome.
 - « Réglages » permet d'ajuster le trait et affiche les mesures du dernier trait.
 
