@@ -4,6 +4,7 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { clampScale } from '../geometry';
 import { PageView } from './pageView';
+import { DrawingPause } from './pause';
 
 // pdf.js lit le fichier dans un « worker », à part, pour ne pas bloquer l'écriture.
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -28,6 +29,9 @@ export class PdfView {
   private loadingTask: pdfjs.PDFDocumentLoadingTask | null = null;
   private observer: IntersectionObserver | null = null;
   private sharpenTimer = 0;
+  /** Pages à l'écran ou juste à côté. */
+  private readonly nearby = new Set<PageView>();
+  private readonly pause = new DrawingPause();
 
   /**
    * @param viewer zone qui défile
@@ -54,7 +58,7 @@ export class PdfView {
       const pdf = await task.promise;
       const numbers = Array.from({ length: pdf.numPages }, (_, index) => index + 1);
       pages = await Promise.all(
-        numbers.map(async (number) => new PageView(number, await pdf.getPage(number))),
+        numbers.map(async (number) => new PageView(number, await pdf.getPage(number), this.pause)),
       );
     } catch (error) {
       void task.destroy();
@@ -70,10 +74,23 @@ export class PdfView {
     this.watchVisiblePages();
   }
 
-  /** Zoom choisi par l'utilisateur : on ne le change plus à sa place. */
-  zoomTo(scale: number): void {
-    this.fitted = false;
-    this.setScale(scale);
+  /** Pendant un geste, on ne dessine rien : la page suivrait mal les doigts. */
+  beginGesture(): void {
+    this.pause.start();
+    window.clearTimeout(this.sharpenTimer);
+  }
+
+  /** Fin du geste : applique le nouveau zoom, puis redessine ce qui est à l'écran. */
+  endGesture(scale: number): void {
+    // D'abord libérer les pages sorties de l'écran : elles n'ont plus à être dessinées.
+    for (const page of this.pages) if (!this.nearby.has(page)) page.setVisible(false);
+    if (scale !== this.scale) {
+      // Zoom choisi par l'utilisateur : on ne le change plus à sa place.
+      this.fitted = false;
+      this.setScale(scale);
+    }
+    this.pause.stop();
+    this.updateVisiblePages();
   }
 
   /** Rotation de l'iPad ou fenêtre redimensionnée. */
@@ -87,6 +104,7 @@ export class PdfView {
    * qu'on défile ralentirait le défilement.
    */
   private sharpenSoon(): void {
+    if (this.pause.isActive) return;
     window.clearTimeout(this.sharpenTimer);
     this.sharpenTimer = window.setTimeout(() => {
       const viewer = this.viewer.getBoundingClientRect();
@@ -134,9 +152,12 @@ export class PdfView {
     this.observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          this.pageFromTarget(entry.target)?.setVisible(entry.isIntersecting);
+          const page = this.pageFromTarget(entry.target);
+          if (!page) continue;
+          if (entry.isIntersecting) this.nearby.add(page);
+          else this.nearby.delete(page);
         }
-        this.sharpenSoon();
+        this.updateVisiblePages();
       },
       // Une demi-hauteur d'écran d'avance, pour que la page suivante soit prête.
       { root: this.viewer, rootMargin: '50% 0px' },
@@ -144,8 +165,15 @@ export class PdfView {
     for (const page of this.pages) this.observer.observe(page.element);
   }
 
+  private updateVisiblePages(): void {
+    if (this.pause.isActive) return;
+    for (const page of this.pages) page.setVisible(this.nearby.has(page));
+    this.sharpenSoon();
+  }
+
   private close(): void {
     this.observer?.disconnect();
+    this.nearby.clear();
     for (const page of this.pages) page.destroy();
     this.pages = [];
     void this.loadingTask?.destroy();

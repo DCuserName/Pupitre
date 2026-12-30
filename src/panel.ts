@@ -1,10 +1,15 @@
 import type { Settings } from './settings';
-import type { StrokeReport } from './stats';
+import type { GestureReport, StrokeReport } from './stats';
 
 const number = (value: number, digits = 0) =>
   value.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-const settingLabels: Record<Exclude<keyof Settings, 'prediction'>, (value: number) => string> = {
+/** Réglages à cocher ; les autres sont des curseurs. */
+type Switch = 'prediction' | 'lockScroll';
+const isSwitch = (key: keyof Settings): key is Switch =>
+  key === 'prediction' || key === 'lockScroll';
+
+const settingLabels: Record<Exclude<keyof Settings, Switch>, (value: number) => string> = {
   size: (value) => `${number(value, 1)} pt`,
   streamline: (value) => `${number(value * 100)} %`,
   palmDelay: (value) => `${number(value)} ms`,
@@ -52,6 +57,12 @@ export class Panel {
     this.setRow('Traits coupés', number(this.interruptedCount));
   }
 
+  showGesture(report: GestureReport): void {
+    this.setRow('Geste : images par seconde', number(report.framesPerSecond));
+    this.setRow('Geste : plus longue pause', `${number(report.longestPause)} ms`);
+    this.setRow('Geste : défilement de Safari', `${number(report.browserScroll)} px`);
+  }
+
   showContactSize(radius: number): void {
     this.setRow('Rayon du dernier doigt', `${number(radius)} px`);
   }
@@ -60,9 +71,9 @@ export class Panel {
     const { settings } = this;
     const key = input.dataset.setting as keyof Settings;
 
-    if (key === 'prediction') {
-      input.checked = settings.prediction;
-      input.addEventListener('change', () => (settings.prediction = input.checked));
+    if (isSwitch(key)) {
+      input.checked = settings[key];
+      input.addEventListener('change', () => (settings[key] = input.checked));
       return;
     }
 

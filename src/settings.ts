@@ -10,14 +10,18 @@ export interface Settings {
   lead: number;
   /** Durée pendant laquelle la main reste ignorée après un trait, en ms. */
   palmDelay: number;
+  /** Empêcher le navigateur de défiler pendant un geste à deux doigts. */
+  lockScroll: boolean;
 }
 
 export const defaultSettings: Settings = {
   size: 1.6,
   streamline: 0.35,
   prediction: true,
-  lead: 0,
+  // Choisi à l'essai sur iPad : au-dessus de 5 ms, l'avance se voit et gêne.
+  lead: 5,
   palmDelay: 500,
+  lockScroll: true,
 };
 
 export const INK_COLOR = '#1b2a6b';

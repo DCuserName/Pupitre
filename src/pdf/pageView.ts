@@ -3,6 +3,7 @@ import { contains, type PageSize, type Rect, visibleArea } from '../geometry';
 import { prepareStroke, type StrokeDrawing } from '../ink/shape';
 import type { Stroke } from '../ink/stroke';
 import { Layers } from './layers';
+import type { DrawingPause } from './pause';
 
 /** Marge dessinée autour de la partie visible, en pixels CSS. */
 const DETAIL_MARGIN = 100;
@@ -32,6 +33,7 @@ export class PageView {
   constructor(
     readonly number: number,
     private readonly pdfPage: PDFPageProxy,
+    private readonly pause: DrawingPause,
   ) {
     const { width, height } = pdfPage.getViewport({ scale: 1 });
     this.size = { width, height };
@@ -88,7 +90,7 @@ export class PageView {
     this.nextDetail?.destroy();
     this.nextDetail = next;
 
-    const drawn = await next.drawPdf(this.pdfPage);
+    const drawn = await next.drawPdf(this.pdfPage, this.pause);
     if (this.nextDetail !== next) return;
     this.nextDetail = null;
     if (!drawn) {
@@ -124,7 +126,7 @@ export class PageView {
     if (this.background) this.background.element.after(base.element);
     else this.element.prepend(base.element);
 
-    const drawn = await base.drawPdf(this.pdfPage);
+    const drawn = await base.drawPdf(this.pdfPage, this.pause);
     if (!drawn || this.base !== base) return;
     this.background?.destroy();
     this.background = null;

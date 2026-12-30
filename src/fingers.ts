@@ -68,7 +68,7 @@ export class Fingers {
       block(event);
       this.pairStart = measure(fingers);
       this.pinching = false;
-      this.zoom.begin(this.pairStart.x, this.pairStart.y);
+      this.zoom.begin(this.pairStart.x, this.pairStart.y, this.settings.lockScroll);
     }
   }
 
@@ -112,7 +112,7 @@ export class Fingers {
   private wheel(event: WheelEvent): void {
     if (!event.ctrlKey) return;
     event.preventDefault();
-    if (!this.zoom.isActive) this.zoom.begin(event.clientX, event.clientY);
+    if (!this.zoom.isActive) this.zoom.begin(event.clientX, event.clientY, false);
     this.zoom.move(event.clientX, event.clientY, Math.exp(-event.deltaY / 300));
     window.clearTimeout(this.wheelTimer);
     this.wheelTimer = window.setTimeout(() => this.zoom.end(), WHEEL_IDLE);

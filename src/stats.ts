@@ -21,6 +21,43 @@ export interface StrokeReport {
   interrupted: boolean;
 }
 
+/** Mesures d'un geste à deux doigts, pour comprendre d'où vient une saccade. */
+export interface GestureReport {
+  framesPerSecond: number;
+  /** Plus longue attente entre deux images, en ms. */
+  longestPause: number;
+  /** Plus grand défilement fait par le navigateur de son côté, en pixels CSS. */
+  browserScroll: number;
+}
+
+export class GestureMeter {
+  private frames = 0;
+  private firstFrame = 0;
+  private lastFrame = 0;
+  private longestPause = 0;
+  private browserScroll = 0;
+
+  addFrame(time: number): void {
+    if (this.frames === 0) this.firstFrame = time;
+    else this.longestPause = Math.max(this.longestPause, time - this.lastFrame);
+    this.lastFrame = time;
+    this.frames += 1;
+  }
+
+  addBrowserScroll(distance: number): void {
+    this.browserScroll = Math.max(this.browserScroll, distance);
+  }
+
+  report(): GestureReport {
+    const seconds = (this.lastFrame - this.firstFrame) / 1000;
+    return {
+      framesPerSecond: seconds > 0 ? (this.frames - 1) / seconds : 0,
+      longestPause: this.longestPause,
+      browserScroll: this.browserScroll,
+    };
+  }
+}
+
 export class StrokeMeter {
   private points = 0;
   private tooClose = 0;

@@ -1,6 +1,7 @@
 import type { PDFPageProxy, RenderTask } from 'pdfjs-dist';
 import { canvasSize, type PageSize, type Rect } from '../geometry';
 import { drawStroke, type StrokeDrawing } from '../ink/shape';
+import type { DrawingPause } from './pause';
 
 /** Plafond par canvas : environ 32 Mo de mémoire. */
 const MAX_PIXELS = 8_000_000;
@@ -59,13 +60,14 @@ export class Layers {
    * Dessine le PDF, puis l'affiche une fois terminé, pour ne pas clignoter.
    * Renvoie faux si le dessin a été annulé ou a échoué.
    */
-  async drawPdf(pdfPage: PDFPageProxy): Promise<boolean> {
+  async drawPdf(pdfPage: PDFPageProxy, pause: DrawingPause): Promise<boolean> {
     const viewport = pdfPage.getViewport({
       scale: this.ratio,
       offsetX: -this.area.left * this.ratio,
       offsetY: -this.area.top * this.ratio,
     });
     this.task = pdfPage.render({ canvas: this.pdfCanvas, viewport });
+    this.task.onContinue = (next: () => void) => pause.whenAllowed(next);
     try {
       await this.task.promise;
     } catch (error) {
