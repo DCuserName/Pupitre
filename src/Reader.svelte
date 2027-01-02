@@ -149,8 +149,8 @@
         <span>Anticiper le geste</span>
       </label>
       <label class="inline">
-        <input data-setting="lockScroll" type="checkbox" />
-        <span>Bloquer Safari avec deux doigts</span>
+        <input data-setting="zoomToCenter" type="checkbox" />
+        <span>Zoomer au centre de l'écran</span>
       </label>
 
       <h2>Mesures</h2>

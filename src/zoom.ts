@@ -62,8 +62,11 @@ export class Zoom {
     this.countFrames(this.gesture);
   }
 
-  /** @param growth agrandissement depuis l'appel précédent, 1 pour un simple déplacement */
-  move(clientX: number, clientY: number, growth: number): void {
+  /**
+   * @param growth agrandissement depuis l'appel précédent, 1 pour un simple déplacement
+   * @param centered vrai pour garder fixe le centre de l'écran, sans suivre les doigts
+   */
+  move(clientX: number, clientY: number, growth: number, centered: boolean): void {
     const { gesture, view } = this;
     if (!gesture) return;
     const { viewer, content } = view;
@@ -75,8 +78,14 @@ export class Zoom {
     // buté sur un bord, il faudrait refaire tout ce chemin pour en repartir.
     const ratio = clampScale(view.scale * gesture.ratio * growth) / view.scale;
     const change = ratio / gesture.ratio;
-    const left = followFingers(gesture.left, gesture.x, x, change);
-    const top = followFingers(gesture.top, gesture.y, y, change);
+    const middleX = viewer.clientWidth / 2;
+    const middleY = viewer.clientHeight / 2;
+    const left = centered
+      ? followFingers(gesture.left, middleX, middleX, change)
+      : followFingers(gesture.left, gesture.x, x, change);
+    const top = centered
+      ? followFingers(gesture.top, middleY, middleY, change)
+      : followFingers(gesture.top, gesture.y, y, change);
     Object.assign(gesture, {
       x,
       y,

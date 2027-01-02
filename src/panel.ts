@@ -5,9 +5,9 @@ const number = (value: number, digits = 0) =>
   value.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 /** Réglages à cocher ; les autres sont des curseurs. */
-type Switch = 'prediction' | 'lockScroll';
+type Switch = 'prediction' | 'zoomToCenter';
 const isSwitch = (key: keyof Settings): key is Switch =>
-  key === 'prediction' || key === 'lockScroll';
+  key === 'prediction' || key === 'zoomToCenter';
 
 const settingLabels: Record<Exclude<keyof Settings, Switch>, (value: number) => string> = {
   size: (value) => `${number(value, 1)} pt`,

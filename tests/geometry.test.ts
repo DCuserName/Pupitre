@@ -109,6 +109,12 @@ describe('gestes à deux doigts', () => {
     expect(zoomed + 1.5 * 1500).toBeCloseTo(340);
   });
 
+  it("garde le centre de l'écran fixe quand on zoome au centre", () => {
+    // Zone de 1 000 px, page décalée de 200 px : le centre montre le point 700.
+    const edge = followFingers(-200, 500, 500, 2);
+    expect(500 - edge).toBe(2 * 700);
+  });
+
   it("s'arrête au bord de la page, puis repart aussitôt dans l'autre sens", () => {
     // Page de 3 000 px dans une zone de 1 000 px : le bord va de 0 à -2 000.
     const drag = (edge: number, distance: number) =>

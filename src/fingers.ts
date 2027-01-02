@@ -68,7 +68,7 @@ export class Fingers {
       block(event);
       this.pairStart = measure(fingers);
       this.pinching = false;
-      this.zoom.begin(this.pairStart.x, this.pairStart.y, this.settings.lockScroll);
+      this.zoom.begin(this.pairStart.x, this.pairStart.y, true);
     }
   }
 
@@ -84,7 +84,9 @@ export class Fingers {
     if (this.zoom.isActive && fingers.length >= 2) {
       block(event);
       const pair = measure(fingers);
-      this.zoom.move(pair.x, pair.y, this.growth(pair));
+      const growth = this.growth(pair);
+      // Un simple déplacement suit toujours les doigts, même avec le zoom au centre.
+      this.zoom.move(pair.x, pair.y, growth, this.pinching && this.settings.zoomToCenter);
     }
   }
 
@@ -113,7 +115,8 @@ export class Fingers {
     if (!event.ctrlKey) return;
     event.preventDefault();
     if (!this.zoom.isActive) this.zoom.begin(event.clientX, event.clientY, false);
-    this.zoom.move(event.clientX, event.clientY, Math.exp(-event.deltaY / 300));
+    const growth = Math.exp(-event.deltaY / 300);
+    this.zoom.move(event.clientX, event.clientY, growth, this.settings.zoomToCenter);
     window.clearTimeout(this.wheelTimer);
     this.wheelTimer = window.setTimeout(() => this.zoom.end(), WHEEL_IDLE);
   }
